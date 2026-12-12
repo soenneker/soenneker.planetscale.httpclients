@@ -13,6 +13,8 @@ namespace Soenneker.PlanetScale.HttpClients;
 
 public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(PlanetScaleOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -26,7 +28,7 @@ public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(PlanetScaleOpenApiHttpClient), (config: _config, baseUrl: _config["PlanetScale:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["PlanetScale:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("PlanetScale:ApiKey");
             string authHeaderName = state.config["PlanetScale:AuthHeaderName"] ?? "Authorization";
@@ -46,11 +48,11 @@ public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(PlanetScaleOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(PlanetScaleOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
