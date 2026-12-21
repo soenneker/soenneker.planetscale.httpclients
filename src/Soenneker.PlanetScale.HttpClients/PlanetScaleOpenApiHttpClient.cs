@@ -13,12 +13,12 @@ namespace Soenneker.PlanetScale.HttpClients;
 
 public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(PlanetScaleOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _httpClientCacheKey = CreateCacheKey();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://api.planetscale.com/v1";
+    private static readonly Uri _prodBaseAddress = new("https://api.planetscale.com/v1/");
 
     public PlanetScaleOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -28,22 +28,33 @@ public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["PlanetScale:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("PlanetScale:ApiKey");
-            string authHeaderName = state.config["PlanetScale:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["PlanetScale:AuthHeaderValueTemplate"] ?? "{token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["PlanetScale:ClientBaseUrl"];
+            if (baseUrl is not null && (!baseUrl.EndsWith('/') || baseUrl.EndsWith("//", StringComparison.Ordinal)))
+                baseUrl = string.Concat(baseUrl.AsSpan().TrimEnd('/'), "/");
+
+            var apiKey = config.GetStringStrict("PlanetScale:ApiKey");
+            string authHeaderName = config["PlanetScale:AuthHeaderName"] ?? "Authorization";
+            string? template = config["PlanetScale:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl.TrimEnd('/') + "/"),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
