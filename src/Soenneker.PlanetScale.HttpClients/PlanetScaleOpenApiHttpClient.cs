@@ -8,12 +8,13 @@ using Soenneker.Dtos.HttpClientOptions;
 using Soenneker.Extensions.Configuration;
 using Soenneker.PlanetScale.HttpClients.Abstract;
 using Soenneker.Utils.HttpClientCache.Abstract;
+using Soenneker.Utils.HttpClientCache;
 
 namespace Soenneker.PlanetScale.HttpClients;
 
 public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = CreateCacheKey();
+    private readonly string _httpClientCacheKey = HttpClientCacheKey.Create();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
@@ -48,13 +49,6 @@ public sealed class PlanetScaleOpenApiHttpClient : IPlanetScaleOpenApiHttpClient
                 }
             };
         }, cancellationToken);
-    }
-
-    private static string CreateCacheKey()
-    {
-        Span<byte> bytes = stackalloc byte[16];
-        Guid.NewGuid().TryWriteBytes(bytes);
-        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
